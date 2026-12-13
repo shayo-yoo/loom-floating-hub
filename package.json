@@ -1,0 +1,14 @@
+{
+  "name": "loom-floating-hub",
+  "version": "0.1.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test index.test.js",
+    "test:dom": "node dom.verify.mjs",
+    "package": "python3 scripts/package.py"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.3"
+  }
+}
