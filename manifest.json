@@ -1,9 +1,9 @@
 {
   "id": "floating-hub-portable",
   "name": "悬浮入口收纳（独立版）",
-  "version": "0.1.1",
+  "version": "0.3.0",
   "author": "Loom",
-  "description": "统一边缘与输入栏入口，安全捕获、搜索、排序和恢复扩展按钮",
+  "description": "单行工具栏、长按拖动排序和扩展主动登记入口，兼容原悬浮按钮捕获",
   "entry": "index.js",
   "dependencies": [],
   "permissions": []

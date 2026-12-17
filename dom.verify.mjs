@@ -22,7 +22,7 @@ function fixture(raw) {
 
 test('normalizes corrupt memory and preserves same script distinct titled buttons', () => {
     const state = normalizeState({ mode: 'bad', y: 2, items: [null, { kind:'script', value:'a', title:'A' }, { kind:'script', value:'a', title:'B' }, { kind:'script', value:'a', title:'A' }] });
-    assert.equal(state.mode, 'both'); assert.equal(state.y, 1); assert.equal(state.items.length, 2);
+    assert.equal(state.mode, 'both'); assert.equal(state.dock.y, 1); assert.equal(state.items.length, 2);
 });
 
 test('automatically houses marked node, preserves handlers, restores exact DOM and styles', async () => {
@@ -75,17 +75,59 @@ test('search, ordering, modes and position survive reactivation', () => {
     const f = fixture();
     try {
         const other = f.doc.createElement('button'); other.id='other'; other.title='其他'; other.textContent='other'; f.doc.body.append(other); assert.ok(f.hub.capture(other));
-        f.doc.querySelector('[aria-label="其他 上移"]').click(); assert.equal(f.hub.getState().items[0].value, 'other');
+        other.dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'ArrowLeft',altKey:true,bubbles:true})); assert.equal(f.hub.getState().items[0].value, 'other');
         const search=f.doc.querySelector('[type="search"]'); search.value='世界'; search.dispatchEvent(new f.win.Event('input'));
         assert.equal(other.closest('.hub-row').hidden, true);
         const mode=f.doc.querySelector('select'); mode.value='input'; mode.dispatchEvent(new f.win.Event('change'));
         assert.equal(f.doc.querySelector('.hub-edge').hidden, true);
-        f.click('移到左侧'); const range=f.doc.querySelector('[type="range"]'); range.value='20'; range.dispatchEvent(new f.win.Event('input'));
+        const edge=f.doc.querySelector('.hub-edge');
+        edge.dispatchEvent(new f.win.MouseEvent('pointerdown',{button:0,bubbles:true,cancelable:true,clientX:1000,clientY:300}));
+        f.win.dispatchEvent(new f.win.MouseEvent('pointermove',{bubbles:true,cancelable:true,clientX:10,clientY:200}));
+        f.win.dispatchEvent(new f.win.MouseEvent('pointerup',{bubbles:true,cancelable:true,clientX:10,clientY:200}));
+        assert.equal(f.hub.getState().dock.side,'left');
         f.hub.destroy(); const second=f.mount();
-        assert.equal(second.getState().mode,'input'); assert.equal(second.getState().side,'left'); assert.equal(second.getState().y,0.2);
+        assert.equal(second.getState().mode,'input'); assert.equal(second.getState().dock.side,'left'); assert.ok(second.getState().dock.y > 0.1 && second.getState().dock.y < 0.4);
         assert.equal(second.getState().items[0].value,'other');
         f.doc.getElementById('send_form').remove(); second.reconcile(); assert.equal(f.doc.querySelector('.hub-edge').hidden,false); second.destroy();
         assert.equal(other.getAttribute('style'),null);
+    } finally { f.close(); }
+});
+
+test('edge handle drags to the nearest side and toggles the tall toolbar by click', () => {
+    const f=fixture();
+    try {
+        const edge=f.doc.querySelector('.hub-edge'), panel=f.doc.querySelector('.hub-panel'), root=f.doc.querySelector('[data-floating-hub]');
+        assert.equal(panel.hidden,true); assert.equal(root.dataset.open,'false');
+        edge.dispatchEvent(new f.win.MouseEvent('pointerdown',{button:0,bubbles:true,cancelable:true,clientX:990,clientY:200}));
+        f.win.dispatchEvent(new f.win.MouseEvent('pointermove',{bubbles:true,cancelable:true,clientX:15,clientY:600}));
+        f.win.dispatchEvent(new f.win.MouseEvent('pointerup',{bubbles:true,cancelable:true,clientX:15,clientY:600}));
+        edge.click(); assert.equal(panel.hidden,true,'drag must not be mistaken for activation');
+        assert.equal(f.hub.getState().dock.side,'left'); assert.ok(f.hub.getState().dock.y > 0.6);
+        edge.click(); assert.equal(panel.hidden,false); assert.equal(root.dataset.open,'true');
+        assert.equal(panel.dataset.side,'left'); assert.equal(Number.parseFloat(panel.style.height)>0,true);
+        edge.click(); assert.equal(panel.hidden,true); assert.equal(root.dataset.open,'false');
+    } finally { f.close(); }
+});
+
+test('long press reorders without activating; a later short click activates', async () => {
+    const f=fixture();
+    try {
+        let activated=0;
+        const other=f.doc.createElement('button'); other.id='other'; other.title='其他'; other.textContent='other'; other.addEventListener('click',()=>activated++); f.doc.body.append(other);
+        f.hub.capture(other); f.doc.querySelector('.hub-edge').click();
+        const first=f.doc.getElementById('world'), row=other.closest('.hub-row');
+        row.getBoundingClientRect=()=>({left:100,right:160,width:60,height:44});
+        first.dispatchEvent(new f.win.MouseEvent('pointerdown',{button:0,bubbles:true,clientX:20,clientY:20}));
+        await new Promise(resolve=>setTimeout(resolve,470));
+        f.win.dispatchEvent(new f.win.MouseEvent('pointermove',{bubbles:true,cancelable:true,clientX:130,clientY:20}));
+        f.win.dispatchEvent(new f.win.MouseEvent('pointerup',{bubbles:true,clientX:130,clientY:20}));
+        first.click();
+        assert.equal(f.hub.getState().items[1].value,'world-book-manager');
+        assert.equal(f.doc.querySelector('.hub-panel').hidden,false);
+        assert.equal(activated,0);
+        other.click(); assert.equal(activated,1);
+        assert.equal(f.doc.querySelector('.hub-panel').hidden,true);
+        assert.equal(f.doc.querySelector('[data-up]'),null);
     } finally { f.close(); }
 });
 
@@ -131,7 +173,7 @@ test('visual viewport shrinks panel and preserves composer pointer focus', () =>
     try {
         const viewport=f.win.visualViewport; Object.assign(viewport,{height:280,width:320,offsetTop:30,offsetLeft:0});
         viewport.dispatchEvent(new f.win.Event('resize'));
-        const panel=f.doc.querySelector('.hub-panel'); assert.equal(panel.style.maxHeight,'256px'); assert.equal(panel.style.width,'296px');
+        const panel=f.doc.querySelector('.hub-panel'); assert.equal(panel.style.maxHeight,'264px'); assert.equal(panel.style.width,'272px');
         const composer=f.doc.querySelector('textarea'); composer.focus(); const input=f.doc.querySelector('.loom-hub-input');
         const press=new f.win.MouseEvent('pointerdown',{button:0,bubbles:true,cancelable:true}); assert.equal(input.dispatchEvent(press),false);
         input.click(); assert.equal(f.doc.activeElement,composer); assert.equal(panel.hidden,false);
@@ -150,6 +192,7 @@ test('transparent host theme cannot make panels, banner or controls see-through'
         assert.equal(f.win.getComputedStyle(banner).backgroundColor,'rgb(42, 42, 48)');
         const edge=f.doc.querySelector('.hub-edge'), search=f.doc.querySelector('.hub-search');
         assert.equal(f.win.getComputedStyle(edge).backgroundColor,'rgb(42, 42, 48)');
+        assert.equal(f.win.getComputedStyle(edge).opacity,'0.38');
         assert.equal(f.win.getComputedStyle(edge).minHeight,'44px');
         assert.equal(f.win.getComputedStyle(search).fontSize,'16px');
     } finally {f.close();}
